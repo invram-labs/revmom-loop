@@ -1,0 +1,24 @@
+{
+  "corpus": "wikitext103-raw-v1-byte-bpe-16384-v1",
+  "source": "https://huggingface.co/datasets/Salesforce/wikitext/resolve/b08601e04326c79dfdd32d625aee71d232d685c3/wikitext-103-raw-v1/",
+  "revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
+  "source_sha256": {
+    "train-00000-of-00002.parquet": "74da360f23826045b3e6ac6375411fdb15f003030aa74f2596ed08b857cb9212",
+    "validation-00000-of-00001.parquet": "204929b7ff9d6184953f867dedb860e40aa69c078fc1e54b3baaa8fb28511c4c"
+  },
+  "tokenizer_sha256": "310582e6e84320af93f558f0b3b58f92d32264e8af905dd9192211b9f0cb67de",
+  "tokenizer_training_nonempty_lines": 32768,
+  "vocab_size": 16384,
+  "tokenizers": "0.21.4",
+  "pyarrow": "20.0.0",
+  "splits": {
+    "train": {
+      "tokens": 2097152,
+      "ids_sha256": "167c8d13fc9895f3bb9aa1ab29b84df266d35882b4c3674f9b5ccbac96ff0bd1"
+    },
+    "validation": {
+      "tokens": 65536,
+      "ids_sha256": "316de242bc67773c174ae3a6362a3fd4e5bf92938b638ec9ad028dcc8a065c62"
+    }
+  }
+}

@@ -1,4 +1,4 @@
-"""Unit tests for RevMomLoop exact gradient parity (R=8..128), checkpoint/RevNet baselines, BPE scaling, and receipts."""
+"""Unit tests for RevMomLoop numerical gradient checks (R=8..128), checkpoint/RevNet baselines, BPE scaling, and receipts."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ class TestRevMomParity(unittest.TestCase):
         self.assertTrue(torch.all((beta > 0.84) & (beta < 0.97)))
         self.assertLess(float((alpha + beta - 1.0).abs().max().item()), 1e-6)
 
-    def test_exact_grad_parity_r8_r24_r64_r128(self) -> None:
+    def test_grad_agreement_r8_r24_r64_r128(self) -> None:
         for unit_gain in (True, False):
             for input_injection in (False, True):
                 for r_steps in (8, 24, 64, 128):

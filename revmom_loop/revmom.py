@@ -10,9 +10,9 @@ from (x_{r+1}, v_{r+1}) without caching intermediate per-step activations:
     v_r = (v_{r+1} - alpha * F(x_r, x_0, r; theta)) / beta
 
 For very deep unrollings (R > K, default K = 24), sparse anchor pairs (x_r, v_r)
-are stored every K steps so inverse-damping error amplification 1 / beta^K
-remains bounded (<= 65.8 for beta >= 0.84, K = 24) while activation memory stays
-independent of unroll depth within each K-step window.
+are stored at positive multiples of K below R, giving floor((R-1)/K)
+pairs and constant local workspace in depth. The nonlinear reconstruction
+error depends on the block as well as the damping. See check_precision.py.
 """
 
 from __future__ import annotations
@@ -170,7 +170,7 @@ def compute_step_f(
 
 
 class RevMomLoopFn(torch.autograd.Function):
-    """Exact O(1)-depth-memory full-width momentum-reversible autograd function."""
+    """Full-depth momentum backpropagation with O(1 + R/K) state storage."""
 
     @staticmethod
     def forward(
@@ -473,7 +473,7 @@ def revmom_forward_reference(
     film_scale: Optional[torch.Tensor] = None,
     film_shift: Optional[torch.Tensor] = None,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
-    """Standard O(R)-memory PyTorch autograd reference for exact gradient parity checks."""
+    """Standard O(R)-memory PyTorch autograd reference for numerical gradient checks."""
     x = x0.float()
     v = torch.zeros_like(x)
     x0_f = x0.float()
@@ -497,7 +497,7 @@ def revmom_forward_reference(
 
 
 class RevMomLoopedBlock(nn.Module):
-    """Drop-in O(1)-activation-memory momentum-reversible looped Transformer core."""
+    """Momentum-reversible Transformer with a constant-size workspace per window."""
 
     def __init__(
         self,
@@ -584,7 +584,7 @@ class RevMomLoopedBlock(nn.Module):
         return x_out.to(x0.dtype)
 
     def forward_reference(self, x0: torch.Tensor, num_iters: Optional[int] = None) -> torch.Tensor:
-        """Run standard O(R) PyTorch autograd for exact gradient equivalence testing."""
+        """Run standard O(R) PyTorch autograd for gradient comparison."""
         steps = num_iters if num_iters is not None else self.num_iters
         x_out, _ = revmom_forward_reference(
             x0,

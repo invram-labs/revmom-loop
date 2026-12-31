@@ -2,19 +2,20 @@
 """Full reproduction suite for RevMomLoop vs. torch.utils.checkpoint, single-GPU OOM-flex, and 3-seed BPE convergence.
 
 Clean-room standalone PyTorch benchmark script (`BSD-3-Clause-Clear`) reproducing:
-1. Exact full-depth gradient parity at R = 24, 64, 128 (`grad_cos = 1.0000000`) plus
+1. FP32 gradient agreement at R = 24, 64, 128 (`grad_cos = 1.0000000`) plus
    iso-parameter `RevNet` half-width (`D/2 + D/2`) reversible parity.
 2. Per-step `torch.utils.checkpoint` (`use_reentrant=False`) vs. `Full-BPTT` vs. `Trunc-8`
    vs. `RevMomLoop` across R = 8, 16, 32, 64, 128 (`B=8, T=256, D=384`).
 3. Single-GPU (`12 GB`) large-width OOM-flex sweep (`B=6, T=2048, D=1024, H=16, V=32,768`,
    48.1M unique tied-embedding parameters, chunked cross-entropy) across R = 8, 16, 32, 64, 96, 128.
-4. 16,384-vocab 3-seed (`42, 777, 2026`) BPE convergence benchmark (`R = 24`, 6 zero-confound arms)
+4. 16,384-vocab 3-seed (`42, 777, 2026`) BPE convergence benchmark (`R = 24`, 6 experimental arms)
    with tied-embedding unit-scale initialization (`emb std = 1/sqrt(d)`, `x0 = emb(idx) * sqrt(d)`).
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import gc
 import json
 import math
@@ -39,7 +40,7 @@ from revmom_loop import (
 
 
 def copy_shared_init(src: LoopedTransformerLM, dst: LoopedTransformerLM) -> None:
-    """Copy step-0 embedding, norm, block, and adapter weights for zero-confound comparisons."""
+    """Copy step-0 embedding, norm, block, and adapter weights where the architecture permits."""
     with torch.no_grad():
         dst.emb.weight.copy_(src.emb.weight)
         dst.norm.w.copy_(src.norm.w)
@@ -51,7 +52,7 @@ def copy_shared_init(src: LoopedTransformerLM, dst: LoopedTransformerLM) -> None
 
 def verify_deep_grad_parity(dev: torch.device, depths: Sequence[int] = (24, 64, 128)) -> Dict[str, Any]:
     print("\n" + "=" * 108, flush=True)
-    print(f"[EXACT GRADIENT PARITY] Verifying RevMomLoop vs Full-BPTT Reference across R={list(depths)}", flush=True)
+    print(f"[FP32 GRADIENT AGREEMENT] Verifying RevMomLoop vs Full-BPTT Reference across R={list(depths)}", flush=True)
     print("=" * 108, flush=True)
     out: Dict[str, Any] = {}
     for unit_gain, tag in ((True, "unit"), (False, "free")):
@@ -203,7 +204,7 @@ def run_checkpoint_vs_revmom_table(
                 row[f"{key}_act_mb"] = None
                 row[f"{key}_ms"] = None
                 row[f"{key}_fits_8gb"] = False
-                row[f"{key}_status"] = "OOM_12GB"
+                row[f"{key}_status"] = "OOM"
             finally:
                 del model, inp, tgt, loss
                 if dev.type == "cuda":
@@ -241,8 +242,28 @@ def run_checkpoint_vs_revmom_table(
 def load_or_build_disjoint_bpe_stream(
     corpus_dir: Optional[Path],
     target_vocab_cap: int = 16384,
+    *, synthetic_selftest: bool = False,
 ) -> Tuple[torch.Tensor, torch.Tensor, int, str]:
-    """Load pre-tokenized BPE tensors (`train_short.pt` + `train_long.pt`) or structured CPU selftest stream."""
+    """Require a verified public corpus or explicit legacy tensors for real runs."""
+    if corpus_dir is not None and (corpus_dir / "manifest.json").is_file():
+        from reproduce_public_bpe import TAG, VOCAB, REVISION, FILES
+        meta = json.loads((corpus_dir / "manifest.json").read_text())
+        if (meta["corpus"] != TAG or meta["vocab_size"] != VOCAB or target_vocab_cap != VOCAB
+                or meta["revision"] != REVISION or meta["source_sha256"] != FILES):
+            raise ValueError("Unrecognized public BPE manifest")
+        reference = Path(__file__).resolve().parent / "receipts" / "public_corpus_manifest.json"
+        if meta != json.loads(reference.read_text()):
+            raise ValueError("Local public BPE manifest differs from the release")
+        splits = []
+        for name, count in (("train", 2**21), ("validation", 2**16)):
+            ids = torch.load(corpus_dir / (name+".pt"), map_location="cpu", weights_only=True)
+            if ids.shape != (count,) or ids.dtype != torch.long or ids.min() < 0 or ids.max() >= VOCAB:
+                raise ValueError(f"Invalid {name} tensor")
+            digest = hashlib.sha256(ids.numpy().astype("<i8", copy=False).tobytes()).hexdigest()
+            if digest != meta["splits"][name]["ids_sha256"]:
+                raise ValueError(f"Unexpected {name} token digest")
+            splits.append(ids)
+        return splits[0], splits[1], VOCAB, TAG
     if corpus_dir is not None and (corpus_dir / "train_short.pt").is_file():
         tr_raw = torch.load(corpus_dir / "train_short.pt", map_location="cpu", weights_only=True).to(torch.long)
         if (corpus_dir / "train_long.pt").is_file():
@@ -264,6 +285,8 @@ def load_or_build_disjoint_bpe_stream(
         va_mapped = lut[val_flat.clamp(min=0, max=max_id - 1)].contiguous()
         return tr_mapped, va_mapped, k_keep + 1, f"bpe_top{k_keep + 1}"
 
+    if not synthetic_selftest or corpus_dir is not None:
+        raise FileNotFoundError("No BPE data. Run reproduce_public_bpe.py or supply --corpus-dir.")
     g = torch.Generator(device="cpu").manual_seed(20261229)
     v_eff = min(target_vocab_cap, 2048)
     base_seq = torch.randint(1, v_eff, (32768,), generator=g, dtype=torch.long)
@@ -311,7 +334,7 @@ def _newton_schulz5(G: torch.Tensor, steps: int = 5) -> torch.Tensor:
     return (X.T if trans else X).to(G.dtype)
 
 
-class ZeroConfoundMuonAdamW:
+class MuonAdamW:
     """Identical Muon + AdamW optimizer across all 6 arms."""
 
     def __init__(self, model: nn.Module, lr_adam: float = 1.5e-3, lr_muon: float = 0.02, wd: float = 0.01):
@@ -366,6 +389,43 @@ class ZeroConfoundMuonAdamW:
             p.mul_(1.0 - lr * self.wd).add_(_newton_schulz5(u), alpha=-lr * max(1.0, p.size(0) / p.size(1)) ** 0.5)
 
 
+def capture_training_pass(model, batch, opt):
+    """Capture forward/backward only. Validate replay against eager for a new batch."""
+    def execute(x):
+        opt.zero_grad(set_to_none=True)
+        loss = model.forward_loss(x[:, :-1], x[:, 1:])
+        loss.backward()
+        return loss, [p.grad for p in model.parameters()]
+
+    static = batch.clone()
+    stream = torch.cuda.Stream()
+    stream.wait_stream(torch.cuda.current_stream())
+    with torch.cuda.stream(stream):
+        for _ in range(2):
+            execute(static)
+        graph = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(graph, stream=stream):
+            loss, grads = execute(static)
+        static.copy_(batch.flip(1))
+        graph.replay()
+        expected, eager_grads = execute(static)
+        if not torch.allclose(loss, expected, atol=1e-5, rtol=1e-6):
+            raise RuntimeError("CUDA graph loss differs from eager")
+        for g, ref in zip(grads, eager_grads):
+            if g is None and ref is None:
+                continue
+            torch.testing.assert_close(g, ref, atol=1e-6, rtol=1e-5)
+    torch.cuda.current_stream().wait_stream(stream)
+
+    def replay(seq):
+        static.copy_(seq)
+        graph.replay()
+        for p, g in zip(model.parameters(), grads):
+            p.grad = g
+        return loss
+    return replay
+
+
 def run_bpe_convergence_3seed(
     dev: torch.device,
     corpus_dir: Optional[Path],
@@ -377,11 +437,14 @@ def run_bpe_convergence_3seed(
     n_heads: int = 6,
     num_iters: int = 24,
     vocab_cap: int = 16384,
+    synthetic_selftest: bool = False,
+    cuda_graphs: bool = False,
+    progress_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    tr_stream, va_stream, v_eff, corpus_tag = load_or_build_disjoint_bpe_stream(corpus_dir, target_vocab_cap=vocab_cap)
+    tr_stream, va_stream, v_eff, corpus_tag = load_or_build_disjoint_bpe_stream(corpus_dir, target_vocab_cap=vocab_cap, synthetic_selftest=synthetic_selftest)
     print("\n" + "=" * 108, flush=True)
     print(
-        f"[REAL BPE CONVERGENCE] corpus={corpus_tag} (train_toks={tr_stream.numel():,}, val_toks={va_stream.numel():,}) "
+        f"[BPE SUITE] corpus={corpus_tag} (train_toks={tr_stream.numel():,}, val_toks={va_stream.numel():,}) "
         f"| R={num_iters}, D={d}, H={n_heads}, B={bsz}, T={seq_len} (4x={4 * seq_len}), steps={steps}, seeds={list(seeds)}",
         flush=True,
     )
@@ -435,9 +498,18 @@ def run_bpe_convergence_3seed(
             copy_shared_init(ref_init.to(dev), model)
             n_params = sum(p.numel() for p in model.parameters())
 
-            opt = ZeroConfoundMuonAdamW(model, lr_adam=1.5e-3, lr_muon=0.02, wd=0.01)
+            opt = MuonAdamW(model, lr_adam=1.5e-3, lr_muon=0.02, wd=0.01)
             warmup = max(2, steps // 12)
             ar_t = torch.arange(seq_len + 1, dtype=torch.long).unsqueeze(0)
+            replay = None
+            model.train()
+            if cuda_graphs:
+                if dev.type != "cuda":
+                    raise ValueError("CUDA graphs require CUDA")
+                first = tr_stream[batch_starts[0].unsqueeze(1) + ar_t].to(dev)
+                replay = capture_training_pass(model, first, opt)
+                torch.cuda.synchronize(dev)
+                torch.cuda.reset_peak_memory_stats(dev)
 
             if dev.type == "cuda":
                 torch.cuda.synchronize(dev)
@@ -453,9 +525,12 @@ def run_bpe_convergence_3seed(
 
                 offs = batch_starts[st].unsqueeze(1) + ar_t
                 seq_b = tr_stream[offs].to(dev)
-                opt.zero_grad(set_to_none=True)
-                loss = model.forward_loss(seq_b[:, :-1], seq_b[:, 1:])
-                loss.backward()
+                if replay is None:
+                    opt.zero_grad(set_to_none=True)
+                    loss = model.forward_loss(seq_b[:, :-1], seq_b[:, 1:])
+                    loss.backward()
+                else:
+                    loss = replay(seq_b)
                 torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
                 opt.step()
 
@@ -479,12 +554,19 @@ def run_bpe_convergence_3seed(
                 "train_sec": train_sec,
             }
             per_arm_runs[arm_name].append(rec)
+            if progress_path is not None:
+                progress_path.parent.mkdir(parents=True, exist_ok=True)
+                partial = dict(complete=False, corpus=corpus_tag, seeds=list(seeds),
+                               steps=steps, num_iters=num_iters, per_arm=per_arm_runs)
+                tmp = progress_path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(partial, indent=2, allow_nan=False) + "\n")
+                tmp.replace(progress_path)
             print(
                 f"  [seed={seed:4d}] {arm_name:<26s} | params={n_params / 1e6:5.2f}M | CE_1x={ce_1x:.4f} (PPL {ppl_1x:6.2f}) "
                 f"| CE_4x={ce_4x:.4f} (PPL {ppl_4x:6.2f}) | VRAM={peak_mb:6.1f} MB | {train_sec:5.1f}s",
                 flush=True,
             )
-            del model, opt
+            del model, opt, loss, replay
             if dev.type == "cuda":
                 gc.collect()
                 torch.cuda.empty_cache()
@@ -537,7 +619,7 @@ def main() -> None:
             dev, depths=(4, 8), bsz=2, seq_len=32, d=128, n_heads=4, vocab_size=512, anchor_every=4, label_tag="cpu_smoke"
         )
         bpe_res = run_bpe_convergence_3seed(
-            dev, corpus_dir=None, seeds=(42,), steps=6, bsz=2, seq_len=32, d=128, n_heads=4, num_iters=6, vocab_cap=512
+            dev, corpus_dir=None, seeds=(42,), steps=6, bsz=2, seq_len=32, d=128, n_heads=4, num_iters=6, vocab_cap=512, synthetic_selftest=True
         )
         c_full = bpe_res["summary"]["M0_Full_BPTT"]["mean_ce_1x"]
         c_ckpt = bpe_res["summary"]["M1_PyTorch_Checkpoint"]["mean_ce_1x"]
@@ -545,6 +627,8 @@ def main() -> None:
         print(f"\n[CPU SELFTEST 100% PASS in {time.perf_counter() - t_start:.2f}s] (Full={c_full:.4f} == Ckpt={c_ckpt:.4f})", flush=True)
         return
 
+    if not args.corpus_dir or not any((Path(args.corpus_dir) / n).is_file() for n in ("manifest.json", "train_short.pt")):
+        p.error("Provide --corpus-dir or run reproduce_public_bpe.py. Synthetic data is limited to --cpu-selftest.")
     assert torch.cuda.is_available(), "CUDA GPU required for full VRAM & BPE benchmark (use --cpu-selftest on CPU)."
     dev = torch.device("cuda:0")
     gpu_name = torch.cuda.get_device_name(dev)
@@ -568,7 +652,7 @@ def main() -> None:
         "gpu": gpu_name,
         "deep_gradient_parity_R24_64_128": grad_parity,
         "upgrade1a_checkpoint_table_paper_shape": table_paper,
-        "upgrade1b_2a_103M_single_gpu_oom_flex": table_flex,
+        "upgrade1b_48M_single_gpu_oom_flex": table_flex,
         "upgrade2b_real_bpe_3seed_convergence": bpe_3seed,
         "elapsed_total_sec": round(time.perf_counter() - t_start, 2),
     }

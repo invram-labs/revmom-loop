@@ -1,0 +1,14 @@
+{
+  "source": "wikitext103-raw-v1-byte-bpe-16384-v1",
+  "revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
+  "validation_offset": 65536,
+  "validation_targets": 131072,
+  "train": {
+    "ids": 2097152,
+    "sha256": "167c8d13fc9895f3bb9aa1ab29b84df266d35882b4c3674f9b5ccbac96ff0bd1"
+  },
+  "heldout": {
+    "ids": 131073,
+    "sha256": "fa743669554bdbbc0dc45a45d47a0b6b6f16f4bee8b12a4e757675e6d0721671"
+  }
+}

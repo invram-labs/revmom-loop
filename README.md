@@ -1,182 +1,186 @@
-# RevMomLoop: Exact `O(1)`-Activation-Memory Full-Depth Backpropagation for Looped Transformers via Unit-Gain Momentum Reversibility
+# RevMomLoop
 
-**Author:** Christopher J. H. Christensen · **InVRAM Labs** ([https://invram.ai](https://invram.ai) · [`hello@invram.ai`](mailto:hello@invram.ai))  
-**License:** `BSD-3-Clause-Clear` (Explicit NO patent license; see [`LICENSE`](./LICENSE))
+**Memory-Efficient Full-Depth Training of Looped Transformers via Anchored Momentum Reversibility**
 
----
+Christopher J. H. Christensen, [InVRAM Labs](https://invram.ai) · v0.4.0 · [Clear BSD license](LICENSE)
 
-## Overview
+RevMomLoop changes a shared Transformer block's residual update to a momentum recurrence. During backpropagation, it reconstructs intermediate states and recomputes one block per step. This retains paths through all recurrent iterations without keeping a graph for each one. The model uses the full feature width. Its dynamics differ from an ordinary Euler residual update.
 
-Looped (recurrent-depth) Transformers apply a shared full-width Transformer block $F(\cdot;\theta)$ iteratively across $R$ latent reasoning steps, decoupling test-time compute depth from parameter count. Training deep recurrent unrollings ($R = 16\text{--}128+$), however, hits a fundamental memory-vs.-credit-assignment dilemma:
+[Read the paper](https://github.com/invram-labs/revmom-loop/releases/download/v0.4.0/RevMomLoop_InVRAM_Labs_2026.pdf) · [Reproduce the follow-ups](experiments/README.md) · [Inspect the checkpoint comparison](receipts/rtx4060_checkpointing.json)
 
-1. **Full Backpropagation Through Time (Full-BPTT)** stores intermediate activations across all $R$ iterations, causing peak activation VRAM to scale linearly as $\mathcal{O}(R)$ (exceeding `12 GB` GPU memory by $R=16$ at $D=1024, T=2048$).
-2. **Per-Step Activation Checkpointing (`torch.utils.checkpoint`)** discards intra-block activations, yet must still cache all $R$ loop-boundary residual tensors $x_0, \dots, x_{R-1} \in \mathbb{R}^{B \times T \times D}$ simultaneously in autograd's graph—remaining $\mathcal{O}(R)$ in boundary activation memory while paying per-step Python/dispatcher hook overhead.
-3. **Truncated BPTT (`TruncBPTT-k`, e.g., `Huginn`-style $k=4\text{--}8$)** caps activation memory at $\mathcal{O}(k)$ by detaching the recurrent graph prior to the final $k$ steps, severing long-horizon gradient flow across early recurrent iterations.
-4. **Split-Channel Reversible Architectures (`RevNet` / `Reformer`)** partition the hidden state into two half-width streams ($D/2 + D/2$), halving effective attention/MLP conditioning width per sub-call and underperforming full-width blocks at equal parameter count.
+At 128 iterations on the RTX 4060, anchored reversal used **186.6 MiB and 573 ms** for one forward and backward pass. Segmented checkpointing of the same momentum recurrence used **717.1 MiB and 727 ms**. Nested checkpointing used 230.4 MiB and 1,005 ms. These are medians of three synchronized timings for one shape without the optimizer. With only two iterations, the ordinary full graph was faster.
 
-**`RevMomLoop`** resolves this dilemma by lifting the intact full-width residual stream $x_r \in \mathbb{R}^{B \times T \times D}$ into a damped Heavy-Ball dynamical system with auxiliary velocity state $v_r \in \mathbb{R}^{B \times T \times D}$ ($v_0 = \mathbf{0}$):
+### What did extra loops do?
 
-$$v_{r+1} = \beta \odot v_r + \alpha \odot F(x_r, x_0, r;\, \theta), \qquad x_{r+1} = x_r + v_{r+1}$$
+- On permutation tracking, a tenfold learning-rate drop at the transition to 64 operations stabilized three full-depth runs. Increasing inference depth from 64 to 128 then extended the mean per-position 90% accuracy horizon from 70.3 to 95.7 operations. The equal-time truncated control moved from 62.3 to 65.3. Accuracy on the 128th operation was still only 18.65% for full depth.
+- On an 8.36M-parameter WikiText-103 model, all methods achieved their lowest perplexity at 16 loops. Reversal stayed within 0.73% of ordinary full backpropagation in the two-seed means across five depths. With four CUDA graphs cached per method, it used 85.3% less peak PyTorch allocation and took 30.3% longer during timed training. These results concern prediction on held-out text.
 
-where $\beta \in [\beta_{\min}, \beta_{\max}]^D$ ($\beta_{\min}=0.84, \beta_{\max}=0.97$) is a learned per-channel damping vector. During backpropagation, `RevMomLoop` reconstructs pre-update states algebraically on the fly from $(x_{r+1}, v_{r+1})$—requiring **zero** per-step activation caching within each $K$-step anchor window ($K=24$ or $32$):
+## Install and test
 
-$$x_r = x_{r+1} - v_{r+1}, \qquad v_r = \frac{v_{r+1} - \alpha \odot F(x_r, x_0, r;\, \theta)}{\beta}$$
+Use Python 3.10 or newer and a PyTorch build compatible with your GPU. The CPU checks work without a corpus or CUDA.
 
-### Key Verified Results (`RTX 3060 12 GB` & `RTX 4060 8 GB` · 3 Seeds `42, 777, 2026` · Zero-Confound Controls)
+~~~sh
+python -m pip install -e .
+python -m unittest discover -s tests -v
+python reproduce_checkpoint_and_bpe.py --cpu-selftest
+python benchmark_checkpointing.py --cpu-smoke --out cpu_check.json
+~~~
 
-- **Exact Full-Depth Gradients Through $R=128$:** Forward bit-exactness (`max_fwd_err = 0.0`) and full-parameter gradient cosine similarity **`grad_cos = 1.0000000`** across $R=24$ (`0` anchors), $R=64$ (`2` anchors), and **$R=128$** (`5` anchors at $K=24$; `rel_L2 = 5.29e-6` unit-gain / `4.72e-5` free-$\alpha$).
-- **Beats `torch.utils.checkpoint` on Both VRAM (`2.94x`–`3.29x` Activation Savings) & Speed (`18.5%`–`21.8%` Faster):**
-  - On $B=8, T=256, D=384$ ($R=8\dots 128$, RTX 3060): at $R=128$, `RevMomLoop` uses **`2.94x` less activation VRAM** than per-step `torch.utils.checkpoint` (`154.4 MB` vs. `454.3 MB` activation; `179.2 MB` vs. `479.1 MB` total peak; **`33.87x` less** than Full-BPTT `6,070.3 MB`) while running **`21.8%` faster** (`897.1 ms` vs. `1,147.6 ms`).
-  - On the large-width single-GPU `12 GB` OOM-flex sweep ($B=6, T=2048, D=1024, H=16, V=32{,}768$, `48.1M` unique tied-embedding parameters / `6.16B` effective depth-unrolled parameters at $R=128$, RTX 3060): `Full-BPTT` **OOMs (`>12 GB`) at $R \ge 16$** and `torch.utils.checkpoint` climbs linearly to **`7,481.8 MB`** peak (`7,281.5 MB` activation) at $R=128$, whereas `RevMomLoop` stays nearly flat at **`2,411.9 MB`** peak (`2,211.6 MB` activation, **`3.29x` activation savings** / `3.10x` total VRAM savings vs. `checkpoint`).
-- **`16,384`-Vocab Real-BPE 3-Seed Convergence ($R=24$, Seeds `42, 777, 2026`, Zero-Confound Controls):** `RevMomLoop Unit-Gain` ($\alpha = 1-\beta$: **`PPL 281.57`**, `4x` length extrap **`262.92`**) and `Free-Alpha` (**`PPL 291.52`**, `4x` extrap **`270.69`**) outperform `Full-BPTT` (`295.32` / `275.66`), `PyTorch Checkpoint` (`295.32` / `275.66`, while training **`18.5%` faster**: `71.64 s` vs. `87.93 s`), iso-parameter `RevNet Half-Width Split` (`299.72` / `285.99`), and `Huginn Trunc-8` (`489.05` / `466.64`) across **`3/3` seeds**!
-- **WikiText-2 & Non-Abelian $S_3$ State Tracking (3 Seeds `42, 777, 2026`):** Eliminates `Huginn` `TruncBPTT-8`'s `+0.3355 nat` collapse on WikiText-2 (`2.1790` vs. `2.5483`, best `4x`-length CE `2.2439`) and recovers **`98.7%`** of `TruncBPTT-4`'s accuracy drop on non-abelian $S_3$ prefix tracking (`29.76%` vs. `25.17%`, matching Full-BPTT `29.82%`).
+### Use the shared block
 
----
-
-## Quickstart (`< 60` Seconds)
-
-```bash
-pip install -e .
-
-# 1. Run unit tests (exact gradient parity at R=8/24/64/128, checkpoint & RevNet baselines, BPE scaling rule)
-python3 -B -m unittest discover -s tests -v
-
-# 2. Verify exact R=24/64/128 gradient parity & live R=8..128 VRAM vs. torch.utils.checkpoint (pass --cpu on CPU)
-python3 -B reproduce_grad_and_vram.py
-
-# 3. Run CPU selftest (or full GPU suite) for R=8..128 checkpoint, single-GPU OOM-flex, & 6-arm 3-seed BPE benchmark
-python3 -B reproduce_checkpoint_and_bpe.py --cpu-selftest
-```
-
-### Minimal PyTorch Usage & Practical Tied-Embedding BPE Scaling Rule
-
-When training Looped Transformers with **tied input/output embeddings** on large subword BPE vocabularies ($V = 16{,}384\text{--}32{,}768+$), standard $\mathcal{N}(0, 1)$ embedding initialization causes tied logits $\mathrm{RMSNorm}(x_R) W_{\text{emb}}^\top$ to explode with variance $\mathcal{O}(D)$, whereas unscaled $\mathcal{N}(0, 1/\sqrt{D})$ shrinks $\|x_0\|_{\text{RMS}} = 1/\sqrt{D} \ll \|F(x_r)\|_{\text{RMS}}$ so the first shared block step washes out token identity.
-
-**Practical BPE Scaling Rule (`bpe_tied_scaling=True`):** Initialize `emb.weight` with $\mathrm{std} = 1/\sqrt{D}$ and scale input embeddings by $\sqrt{D}$ (`x0 = emb(idx) * math.sqrt(d)`), paired with token-chunked cross-entropy (`forward_loss(..., ce_chunk=1024)`). This simultaneously keeps $\|x_0\|_{\text{RMS}} \approx 1.0$ matched to $\|F(x_r)\|_{\text{RMS}}$ across all recurrent steps and maintains unit-variance $\mathcal{O}(1)$ tied output logits without materializing monolithic $[B \cdot T, V]$ FP32 logit buffers:
-
-```python
-import math
+~~~python
 import torch
-import torch.nn as nn
-from revmom_loop import RevMomLoopedBlock, LoopedTransformerLM
+from revmom_loop import RevMomLoopedBlock
 
-# Option A: Full Looped LM with built-in BPE tied-embedding scaling + chunked cross-entropy
-lm = LoopedTransformerLM(
-    vocab_size=32768,
-    d=1024,
-    n_heads=16,
-    mode="revmom_huginn_unit",  # or "revmom_huginn_free", "huginn_ckpt", "revnet_half"
-    num_iters=64,
-    anchor_every=32,
-    bpe_tied_scaling=True,      # emb init std = 1/sqrt(d) + x0 = emb(idx) * sqrt(d)
-    use_bf16=True,
-).cuda()
-
-idx = torch.randint(0, 32768, (2, 1024), device="cuda")
-loss = lm.forward_loss(idx[:, :-1], idx[:, 1:], ce_chunk=1024)
+device = "cuda" if torch.cuda.is_available() else "cpu"
+core = RevMomLoopedBlock(
+    d=192, n_heads=4, num_iters=128, input_injection=True,
+    unit_gain=True, anchor_every=24, use_bf16=False,
+).to(device)
+x = torch.randn(2, 64, 192, device=device, requires_grad=True)
+loss = core(x).square().mean()
 loss.backward()
+print(x.grad.norm().item())
+~~~
 
-# Option B: Standalone RevMomLoopedBlock drop-in core
-emb = nn.Embedding(32768, 384, device="cuda")
-nn.init.normal_(emb.weight, mean=0.0, std=1.0 / math.sqrt(384))
-core = RevMomLoopedBlock(d=384, n_heads=6, num_iters=128, unit_gain=True, anchor_every=24).cuda()
-x0 = emb(idx[:, :256]) * math.sqrt(384)  # Keeps ||x0||_RMS ~ 1.0 matched to ||F(x_r)||_RMS
-out = core(x0, num_iters=128)
-```
+## Reconstruction and precision
 
----
+The two state tensors are hidden state `x` and velocity `v`. With `v_0 = 0`, a learned per-channel damping parameter and a shared block increment `F`, each iteration applies
 
-## Verified Silicon Tables (`receipts/revmom_hardened_checkpoint_and_bpe_3060_receipt.json` & `exp_i_revmom_looped_receipt.json`)
+~~~text
+v_next = beta * v + alpha * F(x, x0, r)
+x_next = x + v_next
+~~~
 
-### 1A. `RevMomLoop` vs. Per-Step `torch.utils.checkpoint` ($R = 8\dots 128$, $B=8, T=256, D=384$, NVIDIA RTX 3060 `12 GB`)
+Unit-Gain ties `alpha = 1 - beta`. Free-Alpha learns a separate positive step scale. In real arithmetic the inverse first recovers `x = x_next - v_next` and then calculates `v = (v_next - alpha * F(x, x0, r)) / beta`. The operator reuses the local block evaluation for the vector–Jacobian product. The full-depth gradient is for this momentum model. Use `forward_reference` to compare it to ordinary autograd on the same model.
 
-| Depth $R$ | Full-BPTT Peak / Act MB (ms) | `TruncBPTT-8` Peak / Act MB (ms) | `torch.utils.checkpoint` Peak / Act MB (ms) | `RevMomLoop` $\mathcal{O}(1)$ Peak / Act MB (ms) | Act Savings vs. `checkpoint` | Total Savings vs. Full-BPTT |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `8` | `422.7 / 397.9` (`50.5`) | `422.7 / 397.9` (`50.4`) | `119.1 / 94.3` (`90.6`) | **`149.2 / 124.4` (`78.2`)** | `0.76x` (`13.7%` faster) | `2.83x` |
-| `16` | `799.2 / 774.4` (`97.6`) | `422.7 / 397.9` (`64.9`) | `143.1 / 118.3` (`160.3`) | **`149.2 / 124.4` (`116.2`)** | `0.95x` (`27.5%` faster) | `5.36x` |
-| `32` | `1,552.2 / 1,527.4` (`158.9`) | `422.7 / 397.9` (`84.0`) | `191.1 / 166.3` (`282.3`) | **`155.2 / 130.4` (`230.8`)** | **`1.28x`** (`18.2%` faster) | `10.00x` |
-| `64` | `3,058.2 / 3,033.4` (`317.8`) | `422.7 / 397.9` (`140.4`) | `287.1 / 262.3` (`558.3`) | **`161.2 / 136.4` (`454.6`)** | **`1.92x`** (`18.6%` faster) | `18.97x` |
-| `128` | `6,070.3 / 6,045.5` (`624.4`) | `422.7 / 397.9` (`239.0`) | `479.1 / 454.3` (`1,147.6`) | **`179.2 / 154.4` (`897.1`)** | **`2.94x` (`21.8%` faster)** | **`33.87x`** |
+- **Storage.** At fixed batch, sequence length and width, the local workspace is constant in depth. The code stores `floor((R-1)/K)` internal FP32 state pairs, so overall state storage is `O(1 + R/K)`. At fixed anchor period K the extra storage grows linearly with R. At B=6, T=2048 and D=1024 one anchor costs 96 MiB. Three at K=32 account for exactly 288 MiB of the increase through R=128.
+- **Numerics.** Reconstruction is sensitive to rounding and block arithmetic. Use deterministic replay. Unseeded dropout is unsuitable. The inverse damping factor alone does not bound the error of the complete nonlinear system.
+- **Evidence.** The original RTX 3060 gradient probe ran the block in FP32. Its maximum observed relative L2 error was 6.82e-5. Forward equality and a cosine rounded to 1.0000000 do not imply identical backward gradients.
 
-- **Exact Deep Gradient Parity (`R = 24, 64, 128`, `K = 24` Anchor Period, RTX 3060):**
-  - `Unit-Gain` ($\alpha = 1 - \beta$): `max_fwd_err = 0.0`, **`grad_cos = 1.0000000`** across $R \in \{24, 64, 128\}$ (`rel_L2 = 8.43e-6` at $R=24$, `6.29e-6` at $R=64$, **`5.29e-6` at $R=128$**).
-  - `Free-Alpha` (learned $\beta, \alpha$): `max_fwd_err = 0.0`, **`grad_cos = 1.0000000`** across $R \in \{24, 64, 128\}$ (`rel_L2 = 6.82e-5` at $R=24$, `5.78e-5` at $R=64$, **`4.72e-5` at $R=128$**).
+At R=128 in a separate [RTX 4060 initialization check](receipts/rtx4060_precision.txt), the measured relative L2 errors across three seeds were as follows. These are percentages.
 
-### 1B. Single-GPU `12 GB` Large-Width OOM-Flex Sweep ($B=6, T=2048, D=1024, H=16, V=32{,}768$, RTX 3060 `12 GB`)
+| Block arithmetic | Anchor interval | Unit-Gain | Free-Alpha |
+|---|---:|---:|---:|
+| FP32 | 24 | 0.00044–0.00057% | 0.00282–0.00506% |
+| BF16 autocast | 24 | 0.120–0.303% | 0.348–0.880% |
+| BF16 autocast | 32 | 0.376–0.754% | 1.444–3.112% |
+| FP32, anchors disabled | none | 110.2–130.4% | 101.5–111.1% |
 
-*Model footprint: `48.11M` unique tied-embedding parameters (`81.66M` untied-head equivalent; `6.16B` depth-unrolled effective parameters at $R=128$; $K=32$ anchor period, chunked cross-entropy).*
+Run `python check_precision.py` on a BF16-capable CUDA device. It compares both arms with ordinary autograd on their own forward equations, including the input gradient. The no-anchor setting is a stress test. Choose an interval by measuring gradient error for your intended model and task, including after training.
 
-| Depth $R$ | Full-BPTT Peak MB | `TruncBPTT-8` Peak / Act MB | `torch.utils.checkpoint` Peak / Act MB (ms) | `RevMomLoop` $\mathcal{O}(1)$ Peak / Act MB (ms) | Act Savings vs. `checkpoint` | Total Savings vs. `checkpoint` |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `8` | `6,675.3` (`759 ms`) | `6,675.3 / 6,475.0` | `1,721.8 / 1,521.5` (`901`) | **`2,123.9 / 1,923.6`** (`951`) | `0.79x` | `0.81x` (`3.14x` vs Full) |
-| `16` | **`OOM (>12 GB)`** | `6,675.3 / 6,475.0` | `2,105.8 / 1,905.5` (`1,570`) | **`2,123.9 / 1,923.6`** (`1,681`) | `0.99x` | `0.99x` |
-| `32` | **`OOM (>12 GB)`** | `6,675.3 / 6,475.0` | `2,873.8 / 2,673.5` (`2,918`) | **`2,123.9 / 1,923.6`** (`3,137`) | **`1.39x`** | **`1.35x`** |
-| `64` | **`OOM (>12 GB)`** | `6,675.3 / 6,475.0` | `4,409.8 / 4,209.5` (`5,627`) | **`2,219.9 / 2,019.6`** (`6,068`) | **`2.08x`** | **`1.99x`** |
-| `96` | **`OOM (>12 GB)`** | `6,675.3 / 6,475.0` | `5,945.8 / 5,745.5` (`8,343`) | **`2,315.9 / 2,115.6`** (`9,011`) | **`2.72x`** | **`2.57x`** |
-| `128` | **`OOM (>12 GB)`** | `6,675.3 / 6,475.0` | `7,481.8 / 7,281.5` (`11,072`) | **`2,411.9 / 2,211.6`** (`11,960`) | **`3.29x`** | **`3.10x`** |
+## Compare activation-saving schedules
 
-### 2. `16,384`-Vocab Real-BPE `3`-Seed Convergence ($R=24$, `400` Steps, $B=8, T=128 \to 4\times T=512$, Seeds `42, 777, 2026`, RTX 3060)
+~~~sh
+python benchmark_checkpointing.py --out measured_checkpointing.json
+python reproduce_grad_and_vram.py
+~~~
 
-*All 6 arms use identical FP32 residual streams, bit-identical step-0 weights per seed, tied-embedding unit-scale initialization (`emb std = 1/sqrt(d)`, `x0 = emb(idx) * sqrt(d)`), and identical Muon + AdamW schedules.*
+The first command compares per-step, segmented and nested checkpointing for both Euler and momentum updates, plus anchored reversal for momentum. It uses FP32 states, BF16 block autocast, one untimed warm-up and three synchronized timed iterations per cell. Inputs, targets and starting weights match within each family. Timings cover forward and backward without an optimizer. The optional `--large` configuration uses D=1024, T=2048 and a 32,768-entry vocabulary. It can exhaust the memory of an 8 GB GPU. Allocation failures are recorded.
 
-| Arm | Unique Params | Memory | Peak VRAM (MB) | Mean Train Time (s) | Val CE (`1x`, $T=128$) | **Val PPL (`1x`)** | **`4x` Extrap PPL ($T=512$)** | Per-Seed `1x` PPL (`42 / 777 / 2026`) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `M0` Full-BPTT | `8.357M` | $\mathcal{O}(R)$ | `955.9` | `51.20` | `5.6876 ± 0.0303` | `295.32` | `275.66` | `296.20 / 283.98 / 305.78` |
-| `M1` `torch.utils.checkpoint` (Per-Step) | `8.357M` | $\mathcal{O}(R)$ | `379.9` | `87.93` | `5.6876 ± 0.0303` | `295.32` | `275.66` | `296.20 / 283.98 / 305.78` |
-| `M2` `Huginn` `TruncBPTT-8` | `8.357M` | $\mathcal{O}(k)$ | `547.9` | `34.33` | `6.1920 ± 0.0315` | `489.05` | `466.64` | `484.49 / 472.77 / 509.90` |
-| `M3` `RevNet` Half-Width Split ($D/2 + D/2$) | `8.357M` | $\mathcal{O}(1)$ | `346.9` | `70.68` | `5.7023 ± 0.0337` | `299.72` | `285.99` | `297.05 / 288.85 / 313.27` |
-| **`M4a` `RevMomLoop` Unit-Gain ($\alpha = 1-\beta$)** | `8.357M` | **$\mathcal{O}(1)$** | **`346.9`** | **`71.64` (`18.5%` faster vs Ckpt)** | **`5.6397 ± 0.0365`** | **`281.57`** | **`262.92`** | **`276.60 / 272.07 / 296.05`** |
-| **`M4b` `RevMomLoop` Free-$\alpha$** | `8.358M` | **$\mathcal{O}(1)$** | **`346.9`** | **`72.27` (`17.8%` faster vs Ckpt)** | `5.6749 ± 0.0214` | **`291.52`** | **`270.69`** | **`290.93 / 284.17 / 299.46`** |
+Ordinary segments of length `ceil(sqrt(R))` retain segment boundaries and the local graph for one replayed segment. This gives square-root storage with approximately one extra traversal. The nested variant checkpoints each internal step as well. Replay counts measure block entries. Non-reentrant checkpointing can stop before the end of a block.
 
-### 3. WikiText-2 9-Arm Ablation ($R=24$, 3 Seeds `42, 777, 2026`, NVIDIA RTX 4060)
+[Measured RTX 4060 results](receipts/rtx4060_checkpointing.json) at 128 iterations, B=8, T=256, D=384, six heads and V=256. Timings are the median of three synchronized passes.
 
-| Arm | Params | Memory | Peak VRAM (MB) | Val CE ($T=128$) | `4x`-Length CE ($T=512$) | Depth Extrap ($R=32$ CE) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `M0` Standard Looped (Full-BPTT) | `1.869M` | $\mathcal{O}(R)$ | `1,639.0` | `2.2088 ± 0.0252` | `2.3765` | `2.2419` |
-| `M1` `Huginn` $x_0$-Inj (Full-BPTT) | `2.164M` | $\mathcal{O}(R)$ | `1,648.5` | `2.2128 ± 0.0251` | `2.3293` | `2.2592` |
-| `M1g` `Huginn` $2.9\times$-Gain Control (Full-BPTT) | `2.164M` | $\mathcal{O}(R)$ | `1,650.6` | `2.1698 ± 0.0054` | `2.2504` | `2.2122` |
-| `M1t` `Huginn` `TruncBPTT-8` | `2.164M` | $\mathcal{O}(k)$ | `612.3` | `2.5483 ± 0.0125` | `2.5562` | `2.5810` |
-| **`M2a` `RevMomLoop` Unit-Gain ($\alpha = 1-\beta$)** | `1.869M` | **$\mathcal{O}(1)$** | **`217.2`** | `2.2356 ± 0.0192` | `2.2858` | `2.3151` |
-| **`M2b` `RevMomLoop` Free-$\alpha$** | `1.870M` | **$\mathcal{O}(1)$** | **`216.2`** | **`2.1790 ± 0.0360`** | **`2.2439`** | **`2.2496`** |
-| **`M3a` `RevMomLoop` + $x_0$-Inj Unit-Gain** | `2.164M` | **$\mathcal{O}(1)$** | **`228.0`** | `2.2256 ± 0.0263` | `2.2847` | `2.3195` |
-| **`M3b` `RevMomLoop` + $x_0$-Inj Free-$\alpha$** | `2.165M` | **$\mathcal{O}(1)$** | **`227.6`** | **`2.1952 ± 0.0187`** | `2.2647` | `2.2577` |
-| **`M4` `RevMomLoop` + $x_0$-Inj + Per-Loop FiLM** | `2.214M` | **$\mathcal{O}(1)$** | **`235.1`** | `2.2041 ± 0.0254` | `2.2585` | `2.2610` |
+| Recurrence | Schedule | Peak MiB | Median ms | Backward block entries |
+|---|---|---:|---:|---:|
+| Euler | Per-step | 488.4 | 733.7 | 128 |
+| Euler | Segmented | 619.6 | 673.2 | 128 |
+| Euler | Nested | 160.9 | 996.1 | 245 |
+| Momentum | Per-step | 876.4 | 757.2 | 128 |
+| Momentum | Segmented | 717.1 | 726.9 | 128 |
+| Momentum | Nested | 230.4 | 1005.4 | 245 |
+| Momentum | Anchored reversal | 186.6 | 572.6 | 128 |
 
-*Note: On RTX 4060 ($B=8, T=256, D=384, R=6\dots 64$), `RevMomLoop` achieves `181.2 MB` vs. `2,889.7 MB` Full-BPTT (**`15.95x` reduction**) and `415.7 MB` `TruncBPTT-8` (**`2.29x` reduction**).*
+### When does reconstruction help?
 
-### 4. Non-Abelian $S_3$ Group State Tracking ($L=24$, $R=16$, `TruncBPTT-4`, 3 Seeds `42, 777, 2026`, NVIDIA RTX 4060)
+At shallow depths the fixed workspace can cost as much as the activations it replaces. The [short-depth run](receipts/rtx4060_short_depth.json) uses the same compact momentum model and seven timed repetitions per cell. Use `python short_depth.py short.json` on a CUDA GPU to repeat it. Each cell gives peak MiB and median milliseconds for a forward and backward pass.
 
-| Arm | Memory | Mean All-Position Acc (%) | Tail Acc $t_{16..23}$ (%) | Val CE | Per-Seed All-Position Acc (%) |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| `M0` Standard Looped (Full-BPTT) | $\mathcal{O}(R)$ | `29.82%` | `16.32 ± 0.53%` | `1.5213` | `29.43, 29.99, 30.03` |
-| `M1` `Huginn` $x_0$-Inj (Full-BPTT) | $\mathcal{O}(R)$ | `30.49%` | `16.01 ± 0.45%` | `1.5182` | `30.61, 31.13, 29.73` |
-| `M1g` `Huginn` $2.9\times$-Gain (Full-BPTT) | $\mathcal{O}(R)$ | `32.55%` | `16.63 ± 0.57%` | `1.4653` | `33.79, 31.74, 32.13` |
-| `M1t` `Huginn` `TruncBPTT-4` | $\mathcal{O}(k)$ | `25.17%` | `16.41 ± 0.31%` | `1.6475` | `25.26, 25.25, 25.00` |
-| **`M2a` `RevMomLoop` Unit-Gain** | **$\mathcal{O}(1)$** | `28.47%` | `16.51 ± 0.56%` | `1.5594` | `27.69, 28.91, 28.80` |
-| **`M2b` `RevMomLoop` Free-$\alpha$** | **$\mathcal{O}(1)$** | **`29.76%`** | `16.34 ± 0.19%` | **`1.5291`** | **`29.72, 29.32, 30.24`** |
-| **`M3a` `RevMomLoop` + $x_0$-Inj Unit-Gain** | **$\mathcal{O}(1)$** | `28.88%` | `16.40 ± 0.27%` | `1.5565` | `28.91, 28.37, 29.35` |
-| **`M3b` `RevMomLoop` + $x_0$-Inj Free-$\alpha$** | **$\mathcal{O}(1)$** | `29.11%` | **`16.81 ± 0.58%`** | `1.5499` | `28.90, 28.93, 29.50` |
-| **`M4` `RevMomLoop` + $x_0$-Inj + FiLM** | **$\mathcal{O}(1)$** | `28.49%` | `15.75 ± 0.53%` | `1.5492` | `28.26, 28.41, 28.79` |
+| Loops | Full graph | Per-step | Segmented | Anchored reversal |
+|---:|---:|---:|---:|---:|
+| 1 | 101.4 / 6.2 | 93.9 / 8.9 | 93.9 / 9.1 | 125.6 / 7.7 |
+| 2 | 156.0 / 9.6 | 106.5 / 15.3 | 144.6 / 14.4 | 154.1 / 13.8 |
+| 4 | 264.1 / 15.2 | 127.9 / 31.3 | 159.5 / 25.3 | 154.1 / 24.3 |
+| 8 | 480.4 / 31.4 | 153.4 / 53.0 | 217.1 / 57.5 | 154.1 / 40.7 |
+| 16 | 912.9 / 59.0 | 199.9 / 100.3 | 273.2 / 101.4 | 154.1 / 84.6 |
+| 32 | 1777.9 / 111.3 | 298.4 / 189.7 | 388.2 / 188.4 | 162.2 / 144.7 |
 
----
+The crossover depends on shape, block design, arithmetic and hardware. These are single-GPU measurements. They do not measure inference latency or predict savings on a distributed model.
 
-## Citation
+The older [RTX 3060 measurements](receipts/revmom_hardened_checkpoint_and_bpe_3060_receipt.json) include both compact and large configurations. The historical fields named `*_mb` are binary MiB. The incremental peak is peak allocated memory minus a measured static baseline and includes temporary buffers and gradients. Historical identifiers are preserved to allow auditing the original records.
 
-```bibtex
-@article{christensen2026revmomloop,
-  title   = {RevMomLoop: Exact O(1)-Activation-Memory Full-Depth Backpropagation for Looped Transformers via Unit-Gain Momentum Reversibility},
-  author  = {Christensen, Christopher J. H.},
-  journal = {arXiv preprint},
-  year    = {2026},
-  url     = {https://invram.ai}
-}
-```
+## A public WikiText-103 reproduction path
 
----
+Once the optional dependencies are installed, the second command downloads, validates, tokenizes, trains and evaluates all six arms. The graph option captures only the forward and backward passes and checks replay against eager gradients before training.
 
-## License & Author Note
+~~~sh
+python -m pip install -e '.[public]'
+python reproduce_public_bpe.py --cuda-graphs
+~~~
 
-Released under **`BSD-3-Clause-Clear`** (explicitly granting **no** express or implied patent license; see [`LICENSE`](./LICENSE)).
+- **Prepare only** with `python reproduce_public_bpe.py --prepare-only`. For a small end-to-end CPU test, use `--smoke`. A smoke run is not a benchmark. Use `--dir` for a different dataset cache and `--offline` to require local shards.
+- **Inputs.** The source is [Salesforce WikiText, pinned revision](https://huggingface.co/datasets/Salesforce/wikitext/tree/b08601e04326c79dfdd32d625aee71d232d685c3/wikitext-103-raw-v1). The script fetches the first training shard and the validation shard, about 158 MB total. See the [dataset card](https://huggingface.co/datasets/Salesforce/wikitext) for attribution and the dataset license. The code license does not cover the dataset.
+- **Tokenizer.** A byte-level BPE tokenizer is fit on the first 32,768 nonempty training lines. Each nonempty line ends with an explicit end-of-line token. There are 16,384 vocabulary entries. The benchmark takes 2,097,152 training tokens and 65,536 validation tokens. A [manifest](receipts/public_corpus_manifest.json) pins the input, tokenizer and token-stream hashes. The loader checks the metadata and token IDs. No corpus shards, tokenizer files, model weights or external tokenizer credentials ship with the repository.
+- **Schedule.** Six models, three seeds (42, 777, 2026), 400 updates per arm, R=24, B=8, T=128, D=384 and six heads. Paired arms use the same training offsets and compatible initializations. At length 128 the evaluation uses the first 8,192 target tokens of the validation split. At length 512 it uses the first 12,288. Compare arms within each column because the evaluation spans differ. Both evaluations retain 24 recurrent iterations. To measure the same recipe in eager mode omit `--cuda-graphs`. The script writes a temporary progress file after each arm. Only the final JSON contains a complete benchmark. Graph-mode allocation counters can reflect retained memory from earlier CUDA graphs. Use the independent schedule benchmark for memory comparisons.
 
-> **Author Note:** InVRAM Labs builds zero-Python native C++17/CUDA/Rust local and enterprise LLM inference engines.  
-> Explore our single-GPU and enterprise runtime research at **[https://invram.ai](https://invram.ai)** (`hello@invram.ai`).
+[Public WikiText-103 run](receipts/rtx4060_public_bpe.json) on an RTX 4060, mean perplexity across all three seeds. This is a separate benchmark from the mixed-corpus record below.
+
+| Arm | T=128 | T=512 |
+|---|---:|---:|
+| Full Euler | 573.90 | 554.86 |
+| Per-step checkpoint | 573.90 | 554.86 |
+| Last eight | 967.07 | 939.37 |
+| Half-width RevNet | 587.57 | 568.50 |
+| Unit-Gain | 545.25 | 530.25 |
+| Free-Alpha | 561.17 | 546.44 |
+
+### Historical mixed-corpus experiment
+
+The original Table 3 used a separate mixed corpus. The original text and pretokenized shards are not distributed. A new WikiText run cannot recreate those numbers. The original measurement record remains available for auditing. `reproduce_checkpoint_and_bpe.py` requires `--corpus-dir` for real training and never silently substitutes synthetic data. Its synthetic stream is restricted to `--cpu-selftest`.
+
+| Arm | T=128 PPL | T=512 PPL | Wins vs full Euler at 128 | Wins at 512 |
+|---|---:|---:|---:|---:|
+| Full Euler | 295.32 | 275.66 | – | – |
+| Per-step checkpoint | 295.32 | 275.66 | 0 (three ties) | 0 (three ties) |
+| Last eight | 489.05 | 466.64 | 0/3 | 0/3 |
+| Half-width RevNet | 299.72 | 285.99 | 0/3 | 0/3 |
+| Unit-Gain | 281.57 | 262.92 | 3/3 | 3/3 |
+| Free-Alpha | 291.52 | 270.69 | 2/3 | 3/3 |
+
+Free-Alpha at seed 777 and T=128 measured 284.17 versus 283.98 for full Euler. The difference was +0.19 perplexity. The two model families have different forward dynamics. Only an identical recurrence isolates the effect of an activation-saving algorithm.
+
+## Testing longer chains
+
+The [original WikiText-2 and state-tracking records](receipts/exp_i_revmom_looped_receipt.json) show why average accuracy can be misleading. Free-Alpha reached 29.76% across all positions but 16.34% on the last eight, close to the 16.67% chance level. These are historical results, not the new curriculum experiment.
+
+The [scaled protocol](S3_PROTOCOL.md) uses 425,216 parameters, independent mastery gates and held-out 128-loop inference. It compares full-depth training with two checkpoints of the same truncated recurrence. See [accuracy by inference depth and operation count](receipts/s3/RESULTS.md) for the individual seeds and their means. The controls match updates or elapsed update time. They do not match tokens, because the curriculum adapts separately.
+
+The 90% horizon (H90) is the longest **contiguous** prefix for which every position is at least 90% correct. The three horizon values are in seed order 42 / 777 / 2026. The last two columns average accuracy at one position across those seeds. The original tracker has no start token. Identical repeated operations make the first two outputs indistinguishable in real arithmetic. If all first operations are classified correctly, position two has a population ceiling of 86.11%. This makes H90 uninformative for this encoding. The [36-pair audit](receipts/s3/pairs.csv) and [individual positions](receipts/s3/positions.csv) provide the relevant diagnostics.
+
+| Method | H90 at 64 loops | H90 at 128 loops | 16 operations at 64 | 16 operations at 128 |
+|---|---:|---:|---:|---:|
+| Full depth | 0/1/1 | 0/1/0 | 46.88% | 45.61% |
+| Last 8, equal steps | 1/1/0 | 0/1/0 | 40.58% | 38.48% |
+| Last 8, equal time | 1/1/1 | 1/1/1 | 71.61% | 70.56% |
+
+See the [complete grid](receipts/s3/summary.csv) and [training budgets](receipts/s3/budget.csv).
+
+### First follow-up with a start marker and unchanged learning rate
+
+The follow-up adds a learned start vector and evaluates the three paired seeds on a fresh test bank. It was designed after discovering the first experiment’s symmetry. Both arms keep the 5,000-update budget for the equal-step comparison. Time matching is separate. At 128 inference loops, the mean accuracy at position 32 was 15.93% for the full-depth arm, 49.85% for the equal-update control and 50.18% for the equal-time control. None of the three full-depth models increased H90 from 64 to 128 loops. Several runs lost short-prefix skills after advancing through the curriculum. This comparison is exploratory and does not isolate the cause of the instability.
+
+| Method | H90 at 64 loops | H90 at 128 loops | 16 operations at 64 | 16 operations at 128 |
+|---|---:|---:|---:|---:|
+| Full depth | 0/0/0 | 0/0/0 | 16.98% | 16.83% |
+| Last 8, equal steps | 23/38/2 | 21/34/1 | 72.13% | 71.13% |
+| Last 8, equal time | 0/29/20 | 0/30/1 | 72.59% | 63.40% |
+
+See [individual seeds and positions](receipts/s3_marked/RESULTS.md), [time and token budgets](receipts/s3_marked/budget.csv) and [the pair check](receipts/s3_marked/pairs.csv).
+
+### Follow-up with a learning-rate reduction
+
+The [schedule study](experiments/README.md) re-evaluates the original models and the three reruns on a shared, newly sampled test bank. Each arm reduces its learning rate from 0.0015 to 0.00015 on reaching the 64-operation stage. The [per-seed measurements](experiments/tracking/tables/by_seed.csv) include both schedules. The [restart control](experiments/transition/data/summary.csv) shows that ordinary autograd can also lose the previously learned skill. The small trials do not prove that a single mechanism caused the instability.
+
+## Scope and licensing
+
+This release covers the standalone research implementation and its measurements. The [Clear BSD license](LICENSE) grants no express or implied patent rights. For questions contact [InVRAM Labs](mailto:hello@invram.ai).

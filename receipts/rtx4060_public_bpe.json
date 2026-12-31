@@ -1,0 +1,290 @@
+{
+  "smoke": false,
+  "cuda_graphs": true,
+  "torch": "2.11.0+cu130",
+  "device": "NVIDIA GeForce RTX 4060",
+  "manifest": {
+    "corpus": "wikitext103-raw-v1-byte-bpe-16384-v1",
+    "source": "https://huggingface.co/datasets/Salesforce/wikitext/resolve/b08601e04326c79dfdd32d625aee71d232d685c3/wikitext-103-raw-v1/",
+    "revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
+    "source_sha256": {
+      "train-00000-of-00002.parquet": "74da360f23826045b3e6ac6375411fdb15f003030aa74f2596ed08b857cb9212",
+      "validation-00000-of-00001.parquet": "204929b7ff9d6184953f867dedb860e40aa69c078fc1e54b3baaa8fb28511c4c"
+    },
+    "tokenizer_sha256": "310582e6e84320af93f558f0b3b58f92d32264e8af905dd9192211b9f0cb67de",
+    "tokenizer_training_nonempty_lines": 32768,
+    "vocab_size": 16384,
+    "tokenizers": "0.21.4",
+    "pyarrow": "20.0.0",
+    "splits": {
+      "train": {
+        "tokens": 2097152,
+        "ids_sha256": "167c8d13fc9895f3bb9aa1ab29b84df266d35882b4c3674f9b5ccbac96ff0bd1"
+      },
+      "validation": {
+        "tokens": 65536,
+        "ids_sha256": "316de242bc67773c174ae3a6362a3fd4e5bf92938b638ec9ad028dcc8a065c62"
+      }
+    }
+  },
+  "results": {
+    "corpus": "wikitext103-raw-v1-byte-bpe-16384-v1",
+    "vocab_size": 16384,
+    "num_iters": 24,
+    "steps": 400,
+    "summary": {
+      "M0_Full_BPTT": {
+        "params": 8356992,
+        "mean_ce_1x": 6.3524,
+        "std_ce_1x": 0.005,
+        "mean_ppl_1x": 573.9,
+        "mean_ce_4x": 6.3187,
+        "mean_ppl_4x": 554.86,
+        "mean_peak_vram_mb": 298.2,
+        "mean_train_sec": 14.72,
+        "seeds": [
+          {
+            "seed": 42,
+            "params": 8356992,
+            "val_ce_1x": 6.3456,
+            "val_ppl_1x": 569.99,
+            "val_ce_4x": 6.3077,
+            "val_ppl_4x": 548.8,
+            "peak_vram_mb": 201.0,
+            "train_sec": 14.82
+          },
+          {
+            "seed": 777,
+            "params": 8356992,
+            "val_ce_1x": 6.3576,
+            "val_ppl_1x": 576.87,
+            "val_ce_4x": 6.3254,
+            "val_ppl_4x": 558.57,
+            "peak_vram_mb": 298.1,
+            "train_sec": 14.54
+          },
+          {
+            "seed": 2026,
+            "params": 8356992,
+            "val_ce_1x": 6.3541,
+            "val_ppl_1x": 574.85,
+            "val_ce_4x": 6.323,
+            "val_ppl_4x": 557.22,
+            "peak_vram_mb": 395.6,
+            "train_sec": 14.81
+          }
+        ]
+      },
+      "M1_PyTorch_Checkpoint": {
+        "params": 8356992,
+        "mean_ce_1x": 6.3524,
+        "std_ce_1x": 0.005,
+        "mean_ppl_1x": 573.9,
+        "mean_ce_4x": 6.3187,
+        "mean_ppl_4x": 554.86,
+        "mean_peak_vram_mb": 314.8,
+        "mean_train_sec": 17.13,
+        "seeds": [
+          {
+            "seed": 42,
+            "params": 8356992,
+            "val_ce_1x": 6.3456,
+            "val_ppl_1x": 569.99,
+            "val_ce_4x": 6.3077,
+            "val_ppl_4x": 548.8,
+            "peak_vram_mb": 217.6,
+            "train_sec": 17.23
+          },
+          {
+            "seed": 777,
+            "params": 8356992,
+            "val_ce_1x": 6.3576,
+            "val_ppl_1x": 576.87,
+            "val_ce_4x": 6.3254,
+            "val_ppl_4x": 558.57,
+            "peak_vram_mb": 314.6,
+            "train_sec": 16.98
+          },
+          {
+            "seed": 2026,
+            "params": 8356992,
+            "val_ce_1x": 6.3541,
+            "val_ppl_1x": 574.85,
+            "val_ce_4x": 6.323,
+            "val_ppl_4x": 557.22,
+            "peak_vram_mb": 412.1,
+            "train_sec": 17.17
+          }
+        ]
+      },
+      "M2_Huginn_TruncBPTT_8": {
+        "params": 8356992,
+        "mean_ce_1x": 6.8742,
+        "std_ce_1x": 0.0148,
+        "mean_ppl_1x": 967.07,
+        "mean_ce_4x": 6.8451,
+        "mean_ppl_4x": 939.37,
+        "mean_peak_vram_mb": 330.8,
+        "mean_train_sec": 9.56,
+        "seeds": [
+          {
+            "seed": 42,
+            "params": 8356992,
+            "val_ce_1x": 6.8863,
+            "val_ppl_1x": 978.8,
+            "val_ce_4x": 6.8424,
+            "val_ppl_4x": 936.7,
+            "peak_vram_mb": 233.6,
+            "train_sec": 9.54
+          },
+          {
+            "seed": 777,
+            "params": 8356992,
+            "val_ce_1x": 6.8828,
+            "val_ppl_1x": 975.35,
+            "val_ce_4x": 6.8682,
+            "val_ppl_4x": 961.24,
+            "peak_vram_mb": 330.6,
+            "train_sec": 9.5
+          },
+          {
+            "seed": 2026,
+            "params": 8356992,
+            "val_ce_1x": 6.8534,
+            "val_ppl_1x": 947.06,
+            "val_ce_4x": 6.8246,
+            "val_ppl_4x": 920.16,
+            "peak_vram_mb": 428.1,
+            "train_sec": 9.65
+          }
+        ]
+      },
+      "M3_RevNet_HalfSplit": {
+        "params": 8356608,
+        "mean_ce_1x": 6.3759,
+        "std_ce_1x": 0.0113,
+        "mean_ppl_1x": 587.57,
+        "mean_ce_4x": 6.3429,
+        "mean_ppl_4x": 568.5,
+        "mean_peak_vram_mb": 346.8,
+        "mean_train_sec": 20.18,
+        "seeds": [
+          {
+            "seed": 42,
+            "params": 8356608,
+            "val_ce_1x": 6.36,
+            "val_ppl_1x": 578.23,
+            "val_ce_4x": 6.328,
+            "val_ppl_4x": 560.06,
+            "peak_vram_mb": 249.7,
+            "train_sec": 20.25
+          },
+          {
+            "seed": 777,
+            "params": 8356608,
+            "val_ce_1x": 6.3853,
+            "val_ppl_1x": 593.09,
+            "val_ce_4x": 6.348,
+            "val_ppl_4x": 571.37,
+            "peak_vram_mb": 346.6,
+            "train_sec": 20.26
+          },
+          {
+            "seed": 2026,
+            "params": 8356608,
+            "val_ce_1x": 6.3825,
+            "val_ppl_1x": 591.39,
+            "val_ce_4x": 6.3528,
+            "val_ppl_4x": 574.08,
+            "peak_vram_mb": 444.1,
+            "train_sec": 20.04
+          }
+        ]
+      },
+      "M4a_RevMomLoop_UnitGain": {
+        "params": 8357376,
+        "mean_ce_1x": 6.3012,
+        "std_ce_1x": 0.0087,
+        "mean_ppl_1x": 545.25,
+        "mean_ce_4x": 6.2733,
+        "mean_ppl_4x": 530.25,
+        "mean_peak_vram_mb": 363.1,
+        "mean_train_sec": 19.4,
+        "seeds": [
+          {
+            "seed": 42,
+            "params": 8357376,
+            "val_ce_1x": 6.289,
+            "val_ppl_1x": 538.61,
+            "val_ce_4x": 6.2813,
+            "val_ppl_4x": 534.49,
+            "peak_vram_mb": 265.9,
+            "train_sec": 19.42
+          },
+          {
+            "seed": 777,
+            "params": 8357376,
+            "val_ce_1x": 6.3088,
+            "val_ppl_1x": 549.37,
+            "val_ce_4x": 6.2813,
+            "val_ppl_4x": 534.46,
+            "peak_vram_mb": 362.9,
+            "train_sec": 19.39
+          },
+          {
+            "seed": 2026,
+            "params": 8357376,
+            "val_ce_1x": 6.3059,
+            "val_ppl_1x": 547.78,
+            "val_ce_4x": 6.2573,
+            "val_ppl_4x": 521.81,
+            "peak_vram_mb": 460.4,
+            "train_sec": 19.4
+          }
+        ]
+      },
+      "M4b_RevMomLoop_FreeAlpha": {
+        "params": 8357760,
+        "mean_ce_1x": 6.3299,
+        "std_ce_1x": 0.0108,
+        "mean_ppl_1x": 561.17,
+        "mean_ce_4x": 6.3034,
+        "mean_ppl_4x": 546.44,
+        "mean_peak_vram_mb": 379.4,
+        "mean_train_sec": 19.25,
+        "seeds": [
+          {
+            "seed": 42,
+            "params": 8357760,
+            "val_ce_1x": 6.3182,
+            "val_ppl_1x": 554.59,
+            "val_ce_4x": 6.2929,
+            "val_ppl_4x": 540.7,
+            "peak_vram_mb": 282.2,
+            "train_sec": 19.44
+          },
+          {
+            "seed": 777,
+            "params": 8357760,
+            "val_ce_1x": 6.3442,
+            "val_ppl_1x": 569.2,
+            "val_ce_4x": 6.3138,
+            "val_ppl_4x": 552.15,
+            "peak_vram_mb": 379.2,
+            "train_sec": 19.18
+          },
+          {
+            "seed": 2026,
+            "params": 8357760,
+            "val_ce_1x": 6.3274,
+            "val_ppl_1x": 559.72,
+            "val_ce_4x": 6.3035,
+            "val_ppl_4x": 546.47,
+            "peak_vram_mb": 476.7,
+            "train_sec": 19.12
+          }
+        ]
+      }
+    }
+  }
+}

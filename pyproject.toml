@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "revmom-loop"
-version = "0.2.0"
-description = "RevMomLoop: Exact O(1)-Activation-Memory Full-Depth Backpropagation for Looped Transformers via Unit-Gain Momentum Reversibility"
+version = "0.4.0"
+description = "RevMomLoop: Memory-Efficient Full-Depth Training of Looped Transformers via Anchored Momentum Reversibility"
 readme = "README.md"
 requires-python = ">=3.10"
 license = {file = "LICENSE"}
@@ -42,3 +42,6 @@ Repository = "https://github.com/invram-labs/revmom-loop"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["revmom_loop*"]
+
+[project.optional-dependencies]
+public = ["tokenizers==0.21.4", "pyarrow==20.0.0", "numpy>=1.24"]

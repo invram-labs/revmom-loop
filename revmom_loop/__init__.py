@@ -1,4 +1,4 @@
-"""RevMomLoop: Exact O(1)-activation-memory full-depth backpropagation for Looped Transformers."""
+"""RevMomLoop: Anchored, memory-efficient full-depth backpropagation for Looped Transformers."""
 
 from .revmom import (
     ANCHOR_EVERY,
@@ -19,7 +19,7 @@ from .revmom import (
     revmom_forward_reference,
 )
 
-__version__ = "0.2.0"
+__version__ = "0.4.0"
 
 __all__ = [
     "ANCHOR_EVERY",

@@ -1,0 +1,29 @@
+RevMomLoop 0.3.0 | PyTorch 2.11.0+cu130 | NVIDIA GeForce RTX 4060
+128 loops at initialization. K is the anchor interval. K=0 disables anchors.
+max_dX is the maximum absolute final hidden-state difference.
+Relative L2 and cosine compare the concatenated gradients including the input.
+ seed  mode  math   K      max_dX     relative_L2  cosine
+ 2026  unit  FP32  24           0     5.32115e-06  1.0000000000
+ 2026  unit  FP32   0           0        1.119374  0.6569687173
+ 2026  unit  BF16  24           0     0.001197812  0.9999992906
+ 2026  unit  BF16  32           0     0.007541745  0.9999715636
+ 2026  free  FP32  24           0    3.852582e-05  0.9999999993
+ 2026  free  FP32   0           0        1.015495  0.5452474404
+ 2026  free  BF16  24           0     0.008801092  0.9999619750
+ 2026  free  BF16  32           0      0.02537608  0.9996815956
+   42  unit  FP32  24           0    4.441869e-06  1.0000000000
+   42  unit  FP32   0           0        1.102061  0.5158369024
+   42  unit  BF16  24           0     0.001299966  0.9999991556
+   42  unit  BF16  32           0     0.003760007  0.9999930076
+   42  free  FP32  24           0    2.818692e-05  0.9999999996
+   42  free  FP32   0           0        1.032268  0.4573553616
+   42  free  BF16  24           0     0.007000135  0.9999756743
+   42  free  BF16  32           0      0.03111742  0.9995206841
+  777  unit  FP32  24           0    5.709731e-06  1.0000000000
+  777  unit  FP32   0           0        1.303751  0.4373012846
+  777  unit  BF16  24           0     0.003032315  0.9999954379
+  777  unit  BF16  32           0     0.004327712  0.9999908633
+  777  free  FP32  24           0    5.060149e-05  0.9999999988
+  777  free  FP32   0           0        1.110351  0.4033759522
+  777  free  BF16  24           0     0.003478205  0.9999939700
+  777  free  BF16  32           0      0.01443857  0.9998960538

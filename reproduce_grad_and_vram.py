@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Under-60-second reproduction of RevMomLoop exact gradient parity and O(1) activation VRAM.
+"""Check FP32 gradient agreement and measure depth-dependent memory.
 
 Verifies:
-1. Forward bit-exactness (max_fwd_err = 0.0) and full-depth gradient equivalence
+1. Forward and gradient differences
    (grad_cos = 1.0000000, rel_L2 ~ 1e-6..1e-5) across R = 24, 64, and 128 against
    standard O(R) PyTorch autograd for both Unit-Gain (alpha = 1 - beta) and Free-Alpha
    RevMomLoop, plus iso-parameter RevNet half-width split-channel parity and
    torch.utils.checkpoint per-step parity.
 2. Live CUDA peak training VRAM and step time across R in {8, 16, 32, 64, 128}
    comparing Full-BPTT vs. Huginn Truncated-8 BPTT vs. PyTorch Checkpoint per-step
-   (torch.utils.checkpoint, use_reentrant=False) vs. RevMomLoop O(1) (2.94x activation
+   (torch.utils.checkpoint, use_reentrant=False) vs. anchored RevMomLoop (2.94x incremental
    savings and 21.8% faster than PyTorch Checkpoint at R=128 on B=8, T=256, D=384;
    and optional --flex-large B=6, T=2048, D=1024, V=32,768 single-GPU OOM-flex sweep).
 """
@@ -41,7 +41,7 @@ from revmom_loop import (
 
 def verify_gradient_parity(dev: torch.device, depths: Sequence[int]) -> Dict[str, Dict[str, float]]:
     print("=" * 96)
-    print(f"1. EXACT FULL-DEPTH GRADIENT PARITY ACROSS R={list(depths)} (device={dev})")
+    print(f"1. FP32 FULL-DEPTH GRADIENT AGREEMENT ACROSS R={list(depths)} (device={dev})")
     print("=" * 96)
     results: Dict[str, Dict[str, float]] = {}
 
@@ -106,7 +106,7 @@ def verify_gradient_parity(dev: torch.device, depths: Sequence[int]) -> Dict[str
             if fwd_err > 1e-6 or cos_g < 0.999999 or rel_g > 2e-4:
                 raise AssertionError(f"Gradient parity check failed for {key}: {results[key]}")
 
-    # Verify HalfWidthRevNetStepFn exact gradient parity vs standard O(R) autograd
+    # Verify HalfWidthRevNetStepFn gradient agreement vs standard O(R) autograd
     torch.manual_seed(2026)
     d = 128
     d_h = 64
@@ -241,7 +241,7 @@ def measure_checkpoint_vs_revmom_curve(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Verify RevMomLoop exact gradient parity and O(1) VRAM scaling.")
+    parser = argparse.ArgumentParser(description="Verify RevMomLoop gradient agreement and anchored VRAM scaling.")
     parser.add_argument("--cpu", action="store_true", help="Force CPU execution (skips CUDA VRAM sweep).")
     parser.add_argument(
         "--flex-large",

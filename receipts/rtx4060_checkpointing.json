@@ -1,0 +1,612 @@
+{
+  "device": "NVIDIA GeForce RTX 4060",
+  "torch": "2.11.0+cu130",
+  "shape": {
+    "B": 8,
+    "T": 256,
+    "D": 384,
+    "H": 6,
+    "V": 256,
+    "K": 24
+  },
+  "seed": 2026,
+  "precision": "BF16 blocks, FP32 states",
+  "repeats": 3,
+  "rows": [
+    {
+      "family": "euler",
+      "schedule": "step",
+      "depth": 8,
+      "segment_size": null,
+      "warmup_loss": 13.897647857666016,
+      "forward_calls": 8,
+      "backward_block_entries": 8,
+      "ms": [
+        50.383429042994976,
+        47.06274101044983,
+        48.509590909816325
+      ],
+      "median_ms": 48.509590909816325,
+      "peak_MiB": 120.8544921875,
+      "incremental_MiB": 96.06884765625
+    },
+    {
+      "family": "euler",
+      "schedule": "segment",
+      "depth": 8,
+      "segment_size": 3,
+      "warmup_loss": 13.897647857666016,
+      "forward_calls": 8,
+      "backward_block_entries": 8,
+      "ms": [
+        46.85818706639111,
+        47.500343061983585,
+        47.80952597502619
+      ],
+      "median_ms": 47.500343061983585,
+      "peak_MiB": 194.4814453125,
+      "incremental_MiB": 169.69580078125
+    },
+    {
+      "family": "euler",
+      "schedule": "nested",
+      "depth": 8,
+      "segment_size": 3,
+      "warmup_loss": 13.897647857666016,
+      "forward_calls": 8,
+      "backward_block_entries": 13,
+      "ms": [
+        58.98574506863952,
+        56.3286499818787,
+        56.56567099504173
+      ],
+      "median_ms": 56.56567099504173,
+      "peak_MiB": 108.2294921875,
+      "incremental_MiB": 83.44384765625
+    },
+    {
+      "family": "momentum",
+      "schedule": "step",
+      "depth": 8,
+      "segment_size": null,
+      "warmup_loss": 13.034276962280273,
+      "forward_calls": 8,
+      "backward_block_entries": 8,
+      "ms": [
+        51.89123097807169,
+        50.0491380225867,
+        51.92125902976841
+      ],
+      "median_ms": 51.89123097807169,
+      "peak_MiB": 152.30419921875,
+      "incremental_MiB": 127.515625
+    },
+    {
+      "family": "momentum",
+      "schedule": "segment",
+      "depth": 8,
+      "segment_size": 3,
+      "warmup_loss": 13.034276962280273,
+      "forward_calls": 8,
+      "backward_block_entries": 8,
+      "ms": [
+        51.76888394635171,
+        54.963383940048516,
+        50.34517601598054
+      ],
+      "median_ms": 51.76888394635171,
+      "peak_MiB": 217.17919921875,
+      "incremental_MiB": 192.390625
+    },
+    {
+      "family": "momentum",
+      "schedule": "nested",
+      "depth": 8,
+      "segment_size": 3,
+      "warmup_loss": 13.034276962280273,
+      "forward_calls": 8,
+      "backward_block_entries": 13,
+      "ms": [
+        64.00659296195954,
+        66.03393889963627,
+        64.75590099580586
+      ],
+      "median_ms": 64.75590099580586,
+      "peak_MiB": 127.17919921875,
+      "incremental_MiB": 102.390625
+    },
+    {
+      "family": "momentum",
+      "schedule": "reverse",
+      "depth": 8,
+      "segment_size": null,
+      "warmup_loss": 13.034276962280273,
+      "forward_calls": 8,
+      "backward_block_entries": 8,
+      "ms": [
+        44.80469296686351,
+        46.15592793561518,
+        42.14159201364964
+      ],
+      "median_ms": 44.80469296686351,
+      "peak_MiB": 154.2470703125,
+      "incremental_MiB": 129.45849609375
+    },
+    {
+      "family": "euler",
+      "schedule": "step",
+      "depth": 16,
+      "segment_size": null,
+      "warmup_loss": 7.718605041503906,
+      "forward_calls": 16,
+      "backward_block_entries": 16,
+      "ms": [
+        107.28240804746747,
+        92.97957294620574,
+        91.01517498493195
+      ],
+      "median_ms": 92.97957294620574,
+      "peak_MiB": 146.8544921875,
+      "incremental_MiB": 122.06884765625
+    },
+    {
+      "family": "euler",
+      "schedule": "segment",
+      "depth": 16,
+      "segment_size": 4,
+      "warmup_loss": 7.718605041503906,
+      "forward_calls": 16,
+      "backward_block_entries": 16,
+      "ms": [
+        89.11323396023363,
+        87.38727809395641,
+        88.26384402345866
+      ],
+      "median_ms": 88.26384402345866,
+      "peak_MiB": 241.107421875,
+      "incremental_MiB": 216.32177734375
+    },
+    {
+      "family": "euler",
+      "schedule": "nested",
+      "depth": 16,
+      "segment_size": 4,
+      "warmup_loss": 7.718605041503906,
+      "forward_calls": 16,
+      "backward_block_entries": 28,
+      "ms": [
+        118.15184203442186,
+        115.98654999397695,
+        118.60018107108772
+      ],
+      "median_ms": 118.15184203442186,
+      "peak_MiB": 118.2294921875,
+      "incremental_MiB": 93.44384765625
+    },
+    {
+      "family": "momentum",
+      "schedule": "step",
+      "depth": 16,
+      "segment_size": null,
+      "warmup_loss": 6.533719539642334,
+      "forward_calls": 16,
+      "backward_block_entries": 16,
+      "ms": [
+        95.00310209114105,
+        96.64385102223605,
+        92.52223197836429
+      ],
+      "median_ms": 95.00310209114105,
+      "peak_MiB": 199.86669921875,
+      "incremental_MiB": 175.078125
+    },
+    {
+      "family": "momentum",
+      "schedule": "segment",
+      "depth": 16,
+      "segment_size": 4,
+      "warmup_loss": 6.533719539642334,
+      "forward_calls": 16,
+      "backward_block_entries": 16,
+      "ms": [
+        90.38321592379361,
+        91.26122703310102,
+        91.0429620416835
+      ],
+      "median_ms": 91.0429620416835,
+      "peak_MiB": 273.11962890625,
+      "incremental_MiB": 248.3310546875
+    },
+    {
+      "family": "momentum",
+      "schedule": "nested",
+      "depth": 16,
+      "segment_size": 4,
+      "warmup_loss": 6.533719539642334,
+      "forward_calls": 16,
+      "backward_block_entries": 28,
+      "ms": [
+        120.9200870944187,
+        119.32486097794026,
+        119.10907994024456
+      ],
+      "median_ms": 119.32486097794026,
+      "peak_MiB": 140.36669921875,
+      "incremental_MiB": 115.578125
+    },
+    {
+      "family": "momentum",
+      "schedule": "reverse",
+      "depth": 16,
+      "segment_size": null,
+      "warmup_loss": 6.533719539642334,
+      "forward_calls": 16,
+      "backward_block_entries": 16,
+      "ms": [
+        74.9365349765867,
+        76.21985790319741,
+        79.75696795620024
+      ],
+      "median_ms": 76.21985790319741,
+      "peak_MiB": 154.2470703125,
+      "incremental_MiB": 129.45849609375
+    },
+    {
+      "family": "euler",
+      "schedule": "step",
+      "depth": 32,
+      "segment_size": null,
+      "warmup_loss": 6.0665178298950195,
+      "forward_calls": 32,
+      "backward_block_entries": 32,
+      "ms": [
+        180.54719199426472,
+        186.1405789386481,
+        185.28315192088485
+      ],
+      "median_ms": 185.28315192088485,
+      "peak_MiB": 194.3544921875,
+      "incremental_MiB": 169.56884765625
+    },
+    {
+      "family": "euler",
+      "schedule": "segment",
+      "depth": 32,
+      "segment_size": 6,
+      "warmup_loss": 6.0665178298950195,
+      "forward_calls": 32,
+      "backward_block_entries": 32,
+      "ms": [
+        168.71548094786704,
+        174.83850591816008,
+        171.08245694544166
+      ],
+      "median_ms": 171.08245694544166,
+      "peak_MiB": 335.046875,
+      "incremental_MiB": 310.26123046875
+    },
+    {
+      "family": "euler",
+      "schedule": "nested",
+      "depth": 32,
+      "segment_size": 6,
+      "warmup_loss": 6.0665178298950195,
+      "forward_calls": 32,
+      "backward_block_entries": 58,
+      "ms": [
+        233.68422489147633,
+        229.0991429472342,
+        231.14938207436353
+      ],
+      "median_ms": 231.14938207436353,
+      "peak_MiB": 126.7294921875,
+      "incremental_MiB": 101.94384765625
+    },
+    {
+      "family": "momentum",
+      "schedule": "step",
+      "depth": 32,
+      "segment_size": null,
+      "warmup_loss": 5.993971824645996,
+      "forward_calls": 32,
+      "backward_block_entries": 32,
+      "ms": [
+        191.22597493696958,
+        191.3741020252928,
+        192.60602397844195
+      ],
+      "median_ms": 191.3741020252928,
+      "peak_MiB": 298.36669921875,
+      "incremental_MiB": 273.578125
+    },
+    {
+      "family": "momentum",
+      "schedule": "segment",
+      "depth": 32,
+      "segment_size": 6,
+      "warmup_loss": 5.993971824645996,
+      "forward_calls": 32,
+      "backward_block_entries": 32,
+      "ms": [
+        185.7872160617262,
+        182.50394298229367,
+        183.89563204254955
+      ],
+      "median_ms": 183.89563204254955,
+      "peak_MiB": 386.87158203125,
+      "incremental_MiB": 362.0830078125
+    },
+    {
+      "family": "momentum",
+      "schedule": "nested",
+      "depth": 32,
+      "segment_size": 6,
+      "warmup_loss": 5.993971824645996,
+      "forward_calls": 32,
+      "backward_block_entries": 58,
+      "ms": [
+        246.3222040096298,
+        240.54765794426203,
+        241.4235279429704
+      ],
+      "median_ms": 241.4235279429704,
+      "peak_MiB": 162.36669921875,
+      "incremental_MiB": 137.578125
+    },
+    {
+      "family": "momentum",
+      "schedule": "reverse",
+      "depth": 32,
+      "segment_size": null,
+      "warmup_loss": 5.993971824645996,
+      "forward_calls": 32,
+      "backward_block_entries": 32,
+      "ms": [
+        169.01150508783758,
+        155.06547293625772,
+        163.9995320001617
+      ],
+      "median_ms": 163.9995320001617,
+      "peak_MiB": 161.5595703125,
+      "incremental_MiB": 136.77099609375
+    },
+    {
+      "family": "euler",
+      "schedule": "step",
+      "depth": 64,
+      "segment_size": null,
+      "warmup_loss": 6.041332244873047,
+      "forward_calls": 64,
+      "backward_block_entries": 64,
+      "ms": [
+        359.2321219621226,
+        367.05431703012437,
+        379.10035299137235
+      ],
+      "median_ms": 367.05431703012437,
+      "peak_MiB": 292.8544921875,
+      "incremental_MiB": 268.06884765625
+    },
+    {
+      "family": "euler",
+      "schedule": "segment",
+      "depth": 64,
+      "segment_size": 8,
+      "warmup_loss": 6.041332244873047,
+      "forward_calls": 64,
+      "backward_block_entries": 64,
+      "ms": [
+        353.233725996688,
+        359.303843928501,
+        345.576764899306
+      ],
+      "median_ms": 353.233725996688,
+      "peak_MiB": 432.111328125,
+      "incremental_MiB": 407.32568359375
+    },
+    {
+      "family": "euler",
+      "schedule": "nested",
+      "depth": 64,
+      "segment_size": 8,
+      "warmup_loss": 6.041332244873047,
+      "forward_calls": 64,
+      "backward_block_entries": 120,
+      "ms": [
+        479.9664820311591,
+        483.07175608351827,
+        479.7472619684413
+      ],
+      "median_ms": 479.9664820311591,
+      "peak_MiB": 143.3544921875,
+      "incremental_MiB": 118.56884765625
+    },
+    {
+      "family": "momentum",
+      "schedule": "step",
+      "depth": 64,
+      "segment_size": null,
+      "warmup_loss": 6.013763427734375,
+      "forward_calls": 64,
+      "backward_block_entries": 64,
+      "ms": [
+        438.6299049947411,
+        387.48812896665186,
+        377.81645299401134
+      ],
+      "median_ms": 387.48812896665186,
+      "peak_MiB": 493.36669921875,
+      "incremental_MiB": 468.578125
+    },
+    {
+      "family": "momentum",
+      "schedule": "segment",
+      "depth": 64,
+      "segment_size": 8,
+      "warmup_loss": 6.013763427734375,
+      "forward_calls": 64,
+      "backward_block_entries": 64,
+      "ms": [
+        361.68747302144766,
+        362.59068199433386,
+        358.38342702481896
+      ],
+      "median_ms": 361.68747302144766,
+      "peak_MiB": 499.81103515625,
+      "incremental_MiB": 475.0224609375
+    },
+    {
+      "family": "momentum",
+      "schedule": "nested",
+      "depth": 64,
+      "segment_size": 8,
+      "warmup_loss": 6.013763427734375,
+      "forward_calls": 64,
+      "backward_block_entries": 120,
+      "ms": [
+        487.24701697938144,
+        491.00186594296247,
+        483.82580501493067
+      ],
+      "median_ms": 487.24701697938144,
+      "peak_MiB": 190.36474609375,
+      "incremental_MiB": 165.576171875
+    },
+    {
+      "family": "momentum",
+      "schedule": "reverse",
+      "depth": 64,
+      "segment_size": null,
+      "warmup_loss": 6.013763427734375,
+      "forward_calls": 64,
+      "backward_block_entries": 64,
+      "ms": [
+        298.1641060905531,
+        297.2969199763611,
+        289.6357229910791
+      ],
+      "median_ms": 297.2969199763611,
+      "peak_MiB": 168.7470703125,
+      "incremental_MiB": 143.95849609375
+    },
+    {
+      "family": "euler",
+      "schedule": "step",
+      "depth": 128,
+      "segment_size": null,
+      "warmup_loss": 6.048907279968262,
+      "forward_calls": 128,
+      "backward_block_entries": 128,
+      "ms": [
+        733.7425069417804,
+        780.1979989744723,
+        722.812831052579
+      ],
+      "median_ms": 733.7425069417804,
+      "peak_MiB": 488.3544921875,
+      "incremental_MiB": 463.56884765625
+    },
+    {
+      "family": "euler",
+      "schedule": "segment",
+      "depth": 128,
+      "segment_size": 12,
+      "warmup_loss": 6.048907279968262,
+      "forward_calls": 128,
+      "backward_block_entries": 128,
+      "ms": [
+        667.895742924884,
+        721.1127090267837,
+        673.2003109063953
+      ],
+      "median_ms": 673.2003109063953,
+      "peak_MiB": 619.615234375,
+      "incremental_MiB": 594.82958984375
+    },
+    {
+      "family": "euler",
+      "schedule": "nested",
+      "depth": 128,
+      "segment_size": 12,
+      "warmup_loss": 6.048907279968262,
+      "forward_calls": 128,
+      "backward_block_entries": 245,
+      "ms": [
+        996.0705690318719,
+        935.7128289993852,
+        1004.5166339259595
+      ],
+      "median_ms": 996.0705690318719,
+      "peak_MiB": 160.8544921875,
+      "incremental_MiB": 136.06884765625
+    },
+    {
+      "family": "momentum",
+      "schedule": "step",
+      "depth": 128,
+      "segment_size": null,
+      "warmup_loss": 6.036469459533691,
+      "forward_calls": 128,
+      "backward_block_entries": 128,
+      "ms": [
+        736.0536910127848,
+        802.0072779618204,
+        757.2129809996113
+      ],
+      "median_ms": 757.2129809996113,
+      "peak_MiB": 876.36669921875,
+      "incremental_MiB": 851.578125
+    },
+    {
+      "family": "momentum",
+      "schedule": "segment",
+      "depth": 128,
+      "segment_size": 12,
+      "warmup_loss": 6.036469459533691,
+      "forward_calls": 128,
+      "backward_block_entries": 128,
+      "ms": [
+        720.802697003819,
+        792.1763580525294,
+        726.8622659612447
+      ],
+      "median_ms": 726.8622659612447,
+      "peak_MiB": 717.12744140625,
+      "incremental_MiB": 692.3388671875
+    },
+    {
+      "family": "momentum",
+      "schedule": "nested",
+      "depth": 128,
+      "segment_size": 12,
+      "warmup_loss": 6.036469459533691,
+      "forward_calls": 128,
+      "backward_block_entries": 245,
+      "ms": [
+        1027.18985802494,
+        987.9551369231194,
+        1005.4327889811248
+      ],
+      "median_ms": 1005.4327889811248,
+      "peak_MiB": 230.36474609375,
+      "incremental_MiB": 205.576171875
+    },
+    {
+      "family": "momentum",
+      "schedule": "reverse",
+      "depth": 128,
+      "segment_size": null,
+      "warmup_loss": 6.036469459533691,
+      "forward_calls": 128,
+      "backward_block_entries": 128,
+      "ms": [
+        588.0847020307556,
+        567.7922569448128,
+        572.5971179781482
+      ],
+      "median_ms": 572.5971179781482,
+      "peak_MiB": 186.5595703125,
+      "incremental_MiB": 161.77099609375
+    }
+  ]
+}
